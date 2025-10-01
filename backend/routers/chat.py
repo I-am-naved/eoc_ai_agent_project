@@ -1,10 +1,13 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, field_validator
 from typing import Optional
+from fastapi.responses import StreamingResponse
+from io import BytesIO
 
 from ..services.ai import generate_ai_response
 from ..storage import conversations
 from ..utils.auth import get_current_user
+from ..services.pdf_response import render_response_pdf
 
 
 CLARIFICATION_PROMPT = (
@@ -52,6 +55,30 @@ async def chat(req: ChatRequest, user_id: str = Depends(get_current_user)):
 
         return ChatResponse(message=reply)
 
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class HistoryResponse(BaseModel):
+    messages: list
+
+
+@router.get("/chat/history", response_model=HistoryResponse)
+async def history(user_id: str = Depends(get_current_user)):
+    return HistoryResponse(messages=conversations.get_history(user_id))
+
+
+class PdfRequest(BaseModel):
+    text: str
+
+
+@router.post("/chat/response-pdf")
+async def response_pdf(req: PdfRequest, user_id: str = Depends(get_current_user)):
+    try:
+        pdf_bytes = render_response_pdf(req.text)
+        return StreamingResponse(BytesIO(pdf_bytes), media_type="application/pdf", headers={
+            "Content-Disposition": "attachment; filename=assistant_response.pdf"
+        })
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

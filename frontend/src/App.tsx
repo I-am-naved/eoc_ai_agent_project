@@ -10,6 +10,7 @@ export default function App() {
   const [messages, setMessages] = useState<{ role: 'user'|'assistant', content: string }[]>([])
   const [status, setStatus] = useState('')
   const [transcript, setTranscript] = useState('')
+  const [lastAssistant, setLastAssistant] = useState('')
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const [recording, setRecording] = useState(false)
 
@@ -42,6 +43,7 @@ export default function App() {
     const d = await r.json()
     if (r.ok) {
       setMessages(m => [...m, { role: 'assistant', content: d.message }])
+      setLastAssistant(d.message)
     } else {
       setMessages(m => [...m, { role: 'assistant', content: `Error: ${d.detail}` }])
     }
@@ -77,6 +79,7 @@ export default function App() {
       if (r.ok) {
         setTranscript(d.transcript)
         setMessages(m => [...m, { role: 'assistant', content: d.response_text }])
+        setLastAssistant(d.response_text)
       } else setStatus(`Voice error: ${d.detail}`)
     }
     mediaRecorderRef.current = mr
@@ -87,6 +90,37 @@ export default function App() {
   function stopRecording() {
     mediaRecorderRef.current?.stop()
     setRecording(false)
+  }
+
+  async function speakLast() {
+    if (!token || !lastAssistant) return
+    const r = await fetch(`${API_BASE}/api/voice/speak`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text: lastAssistant })
+    })
+    const d = await r.json()
+    if (r.ok && d.audio_base64) {
+      const audio = new Audio(`data:audio/wav;base64,${d.audio_base64}`)
+      audio.play()
+    }
+  }
+
+  async function downloadLastPdf() {
+    if (!token || !lastAssistant) return
+    const r = await fetch(`${API_BASE}/api/chat/response-pdf`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text: lastAssistant })
+    })
+    if (!r.ok) return
+    const blob = await r.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'assistant_response.pdf'
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -105,6 +139,8 @@ export default function App() {
         <button onClick={sendMessage}>Send</button>
         {!recording ? <button onClick={startRecording}>🎤 Start</button> : <button onClick={stopRecording}>⏹ Stop</button>}
         <input type="file" accept="application/pdf" onChange={e=> e.target.files && uploadPdf(e.target.files[0]) } />
+        <button onClick={speakLast} disabled={!lastAssistant}>🔊 Speak</button>
+        <button onClick={downloadLastPdf} disabled={!lastAssistant}>⬇️ PDF</button>
       </div>
 
       <div style={{ marginTop: 16, padding: 12, border: '1px solid #ddd', minHeight: 100 }}>

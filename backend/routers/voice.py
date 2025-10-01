@@ -27,3 +27,20 @@ async def transcribe(file: UploadFile = File(...), user_id: str = Depends(get_cu
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
+class SpeakRequest(BaseModel):
+    text: str
+
+
+class SpeakResponse(BaseModel):
+    audio_base64: str
+
+
+@router.post("/speak", response_model=SpeakResponse)
+async def speak(req: SpeakRequest, user_id: str = Depends(get_current_user)):
+    try:
+        audio_b64 = synthesize_speech(req.text)
+        return SpeakResponse(audio_base64=audio_b64)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
