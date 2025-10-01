@@ -47,6 +47,9 @@ pillow==10.1.0
 sqlalchemy==2.0.23
 alembic==1.13.1
 
+# PDF Generation
+reportlab==4.2.2
+
 # Vector Database (for RAG)
 pinecone-client==2.2.4
 weaviate-client==3.25.3
